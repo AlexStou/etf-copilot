@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Install (exact versions from uv.lock)
+        run: uv sync --locked --extra dev
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Unit tests
+        run: uv run pytest -q
+
+  data-smoke-test:
+    # Runs the real pipeline against the open datasets, so a format change at a source
+    # is caught here instead of in front of a user.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run etf-copilot ingest --github-only
+      - run: uv run etf-copilot demo
+
+  postgres-and-docker:
+    # The same tests against PostgreSQL (as on Azure), then build the Docker image and
+    # check that the website starts with production settings.
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: etf
+          POSTGRES_PASSWORD: etf
+          POSTGRES_DB: etf
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_URL: postgresql://etf:etf@localhost:5432/etf?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra cloud
+      - name: Web and RAG tests on PostgreSQL
+        run: >-
+          DATABASE_URL="$PG_URL" RAG_TEST_DATABASE_URL="$PG_URL"
+          uv run pytest -q tests/test_web.py tests/test_rag.py
+      - name: Build image
+        run: docker build -t etf-copilot .
+      - name: Website starts with DEBUG off
+        run: |
+          docker run -d --name web --network host \
+            -e DATABASE_URL="$PG_URL" -e DJANGO_DEBUG=false -e DJANGO_SECRET_KEY=ci-only \
+            -e DJANGO_ALLOWED_HOSTS=localhost etf-copilot
+          for i in $(seq 1 30); do curl -fs localhost:8000/healthz && break; sleep 2; done
+          curl -fs localhost:8000/ | grep -q "ETF Copilot"
+          docker logs web

@@ -1,0 +1,39 @@
+{% load chat_extras %}{% for item in items %}{% with m=item.message %}
+<article class="msg msg-{{ m.role }}{% if m.is_error %} msg-error{% endif %}">
+  <div class="msg-role">{% if m.role == "user" %}You{% else %}ETF Copilot{% endif %}</div>
+  <div class="msg-body">
+    {% if m.role == "user" %}<p>{{ m.content|linebreaksbr }}</p>{% else %}{{ m.content|render_markdown }}{% endif %}
+  </div>
+
+  {% if item.chart %}
+    <div class="chart-box">
+      <canvas class="js-chart" data-chart-id="{{ item.chart_id }}" aria-label="{{ item.chart.title }}"></canvas>
+      {{ item.chart|json_script:item.chart_id }}
+    </div>
+  {% endif %}
+
+  {% if item.sources %}
+    <div class="sources">
+      <span class="sources-label">Sources</span>
+      {% for s in item.sources %}
+        {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.source }}, p. {{ s.page }}</a>
+        {% else %}<span>{{ s.source }}, p. {{ s.page }}</span>{% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% with calls=m.tool_calls.all %}{% if calls %}
+    <details class="tools">
+      <summary>How this was calculated ({{ calls|length }} tool call{{ calls|length|pluralize }})</summary>
+      {% for c in calls %}
+        <div class="tool{% if c.failed %} tool-failed{% endif %}">
+          <code>{{ c|call_signature }}</code>
+          <details><summary>Result</summary><pre>{{ c.result|pretty_json }}</pre></details>
+        </div>
+      {% endfor %}
+    </details>
+  {% endif %}{% endwith %}
+
+  {% if m.stopped_early %}<p class="muted">The assistant stopped after too many steps.</p>{% endif %}
+</article>
+{% endwith %}{% endfor %}

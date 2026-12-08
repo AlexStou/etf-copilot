@@ -1,0 +1,75 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if conversation %}{{ conversation }} · {% endif %}ETF Copilot</title>
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}">
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="{% static 'chat/charts.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <aside class="sidebar">
+    <a class="brand" href="{% url 'chat:index' %}">ETF Copilot</a>
+    <a class="new-chat" href="{% url 'chat:index' %}">+ New chat</a>
+    <nav>
+      {% for c in conversations %}
+        <a href="{% url 'chat:conversation' c.pk %}"
+           class="conv-link{% if conversation and c.pk == conversation.pk %} active{% endif %}">{{ c }}</a>
+      {% empty %}
+        <p class="muted">No conversations yet.</p>
+      {% endfor %}
+    </nav>
+    <p class="disclaimer">Educational tool, not financial advice. Past returns do not predict future returns.</p>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1>{% if conversation %}{{ conversation }}{% else %}S&amp;P 500 ETFs for euro investors{% endif %}</h1>
+      {% if conversation %}
+        <form method="post" action="{% url 'chat:delete' conversation.pk %}"
+              onsubmit="return confirm('Delete this conversation?')">
+          {% csrf_token %}<button class="link-button" type="submit">Delete</button>
+        </form>
+      {% endif %}
+    </header>
+
+    <section id="messages" class="messages">
+      {% if not items %}
+        <div class="welcome">
+          <p>Ask about investing in S&amp;P 500 UCITS ETFs such as <strong>SXR8</strong> or <strong>VUAA</strong>
+             in euros. Every number comes from tested calculations on real data, and you can see how each answer was computed.</p>
+          <div class="suggestions">
+            {% for s in suggestions %}
+              <button type="button" class="suggestion" onclick="askSuggestion(this)">{{ s }}</button>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      {% include "chat/_exchange.html" %}
+    </section>
+
+    <form id="ask-form" class="ask-form" method="post" action="{% url 'chat:send' %}"
+          hx-post="{% url 'chat:send' %}" hx-target="#messages" hx-swap="beforeend"
+          hx-indicator="#thinking" hx-disabled-elt="find button"
+          hx-on::after-request="if(event.detail.successful) this.reset()">
+      {% csrf_token %}
+      {% if conversation %}<input type="hidden" name="conversation_id" value="{{ conversation.pk }}">{% endif %}
+      <textarea name="question" rows="2" maxlength="2000" required
+                placeholder="Ask a question, e.g. what if I invest €200 a month since 2015?"
+                onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); this.form.requestSubmit();}"></textarea>
+      <button type="submit">Send</button>
+      <div id="thinking" class="htmx-indicator">Calculating with the analytics tools…</div>
+    </form>
+  </main>
+
+  <script>
+    function askSuggestion(btn) {
+      const form = document.getElementById('ask-form');
+      form.question.value = btn.textContent.trim();
+      form.requestSubmit();
+    }
+  </script>
+</body>
+</html>

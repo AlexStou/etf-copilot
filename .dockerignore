@@ -1,0 +1,19 @@
+# Keep secrets, local data and tooling out of the image.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+data/
+staticfiles/
+evals/results/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.git/
+.vscode/
+*.egg-info/
+build/
+azure-vars.ps1
+personal/

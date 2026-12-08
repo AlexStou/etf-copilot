@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Tools
+.pytest_cache/
+.ruff_cache/
+
+# Secrets: never commit real keys
+.env
+
+# Django collected static files
+staticfiles/
+
+# Local data (rebuilt by `etf-copilot ingest`; web.sqlite3 holds your chats)
+data/*
+!data/.gitkeep
+
+# Full eval runs (answers and tool calls); evals/results/latest.md is kept
+evals/results/run-*.json
+
+# Your own Azure names (see azure-vars.ps1)
+azure-vars.ps1
+
+# Private advisor (my own plan and holdings)
+personal/
